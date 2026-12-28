@@ -30,6 +30,11 @@ on:
         required: false
         default: 'dotnet-test'
         type: string
+      test_rid:
+        description: 'RID leg that runs automated tests (default: linux-x64)'
+        required: false
+        default: 'linux-x64'
+        type: string
       use_publish_script:
         description: 'Use repo-root ./publish.ps1 when true'
         required: false
@@ -100,6 +105,7 @@ jobs:
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_ROLLING: ${{ inputs.rolling_on_branch_push }}
           INPUT_PLATFORMS: ${{ inputs.platforms }}
+          INPUT_TEST_RID: ${{ inputs.test_rid }}
           EVENT_NAME: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
@@ -144,14 +150,15 @@ jobs:
               throw "Input 'platforms' must contain at least one RID."
           }
 
-          $hasLinux = $rids -contains 'linux-x64'
+          $testRid = if ([string]::IsNullOrWhiteSpace($env:INPUT_TEST_RID)) { 'linux-x64' } else { $env:INPUT_TEST_RID.Trim() }
+          $hasTestRid = $rids -contains $testRid
           $matrix = @()
           for ($i = 0; $i -lt $rids.Count; $i++) {
               $rid = [string]$rids[$i]
               if (-not $osMap.ContainsKey($rid)) {
                   throw "Unsupported RID '$rid'. Supported: $($osMap.Keys -join ', ')."
               }
-              $runTests = if ($hasLinux) { $rid -eq 'linux-x64' } else { $i -eq 0 }
+              $runTests = if ($hasTestRid) { $rid -eq $testRid } else { $i -eq 0 }
               $matrix += [ordered]@{
                   rid       = $rid
                   os        = $osMap[$rid]
