@@ -1,0 +1,456 @@
+name: Publish .NET Game to GamesHub
+
+on:
+  workflow_call:
+    inputs:
+      slug:
+        description: 'Public URL/tag/asset slug (e.g. project-odan)'
+        required: true
+        type: string
+      display_name:
+        description: 'Human-friendly display name for the release title'
+        required: true
+        type: string
+      project_path:
+        description: 'Path to the executable .csproj relative to repo root'
+        required: true
+        type: string
+      dotnet_version:
+        description: '.NET SDK version channel (e.g. 10.0.x or 11.0.x)'
+        required: false
+        default: '10.0.x'
+        type: string
+      test_project_path:
+        description: 'Optional path to test .csproj relative to repo root'
+        required: false
+        default: ''
+        type: string
+      test_mode:
+        description: 'How to run tests: dotnet-test | dotnet-run | skip'
+        required: false
+        default: 'dotnet-test'
+        type: string
+      use_publish_script:
+        description: 'Use repo-root ./publish.ps1 when true'
+        required: false
+        default: false
+        type: boolean
+      try_aot:
+        description: 'Attempt Native AOT before falling back to self-contained single-file JIT'
+        required: false
+        default: false
+        type: boolean
+      version:
+        description: 'Explicit version string (e.g. v1.0.0); blank auto-resolves from tag/event'
+        required: false
+        default: ''
+        type: string
+      rolling_on_branch_push:
+        description: 'When triggered by a branch push, publish to a rolling <slug>-nightly prerelease'
+        required: false
+        default: false
+        type: boolean
+      release_notes:
+        description: 'Optional extra markdown notes included in the GitHub Release body'
+        required: false
+        default: ''
+        type: string
+      hub_owner:
+        description: 'Owner of the public GamesHub repository'
+        required: false
+        default: 'johnstrand'
+        type: string
+      hub_repo:
+        description: 'Name of the public GamesHub repository'
+        required: false
+        default: 'GamesHub'
+        type: string
+      platforms:
+        description: 'JSON array of RIDs to build (win-x64, linux-x64, osx-arm64, osx-x64)'
+        required: false
+        default: '["win-x64","linux-x64","osx-arm64"]'
+        type: string
+    secrets:
+      GAMESHUB_APP_ID:
+        description: 'GitHub App ID with Contents: read/write on GamesHub'
+        required: true
+      GAMESHUB_APP_PRIVATE_KEY:
+        description: 'GitHub App private key (PEM)'
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Prepare Release Metadata
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      channel: ${{ steps.meta.outputs.channel }}
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      matrix: ${{ steps.meta.outputs.matrix }}
+    steps:
+      - name: Resolve version, tag, and build matrix
+        id: meta
+        shell: pwsh
+        env:
+          INPUT_SLUG: ${{ inputs.slug }}
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_ROLLING: ${{ inputs.rolling_on_branch_push }}
+          INPUT_PLATFORMS: ${{ inputs.platforms }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          $slug = $env:INPUT_SLUG.Trim().ToLowerInvariant()
+          if ([string]::IsNullOrWhiteSpace($slug)) {
+              throw "Input 'slug' must not be empty."
+          }
+
+          $rolling = [bool]::Parse($env:INPUT_ROLLING)
+          $explicit = if ($null -eq $env:INPUT_VERSION) { '' } else { $env:INPUT_VERSION.Trim() }
+
+          if (-not [string]::IsNullOrWhiteSpace($explicit)) {
+              $version = $explicit
+              $channel = if ($version -eq 'nightly') { 'nightly' } else { 'stable' }
+          } elseif ($env:REF_TYPE -eq 'tag' -and -not [string]::IsNullOrWhiteSpace($env:REF_NAME)) {
+              $version = $env:REF_NAME.Trim()
+              $channel = 'stable'
+          } elseif ($env:EVENT_NAME -eq 'push' -and $rolling) {
+              $version = 'nightly'
+              $channel = 'nightly'
+          } else {
+              $version = "v0.1.$($env:RUN_NUMBER)"
+              $channel = 'stable'
+          }
+
+          # Normalize tag safely
+          $safeVersion = ($version -replace '[^a-zA-Z0-9._-]', '-')
+          $tag = "$slug-$safeVersion"
+          $isPrerelease = ($channel -eq 'nightly') -or ($safeVersion -match '-')
+
+          $osMap = @{
+              'win-x64'   = 'windows-latest'
+              'linux-x64' = 'ubuntu-latest'
+              'osx-arm64' = 'macos-latest'
+              'osx-x64'   = 'macos-15-intel'
+          }
+
+          $rids = $env:INPUT_PLATFORMS | ConvertFrom-Json
+          if (-not $rids -or $rids.Count -eq 0) {
+              throw "Input 'platforms' must contain at least one RID."
+          }
+
+          $hasWin = $rids -contains 'win-x64'
+          $matrix = @()
+          for ($i = 0; $i -lt $rids.Count; $i++) {
+              $rid = [string]$rids[$i]
+              if (-not $osMap.ContainsKey($rid)) {
+                  throw "Unsupported RID '$rid'. Supported: $($osMap.Keys -join ', ')."
+              }
+              $runTests = if ($hasWin) { $rid -eq 'win-x64' } else { $i -eq 0 }
+              $matrix += [ordered]@{
+                  rid       = $rid
+                  os        = $osMap[$rid]
+                  run_tests = $runTests
+              }
+          }
+
+          $matrixJson = ConvertTo-Json -InputObject $matrix -Compress -Depth 4
+
+          "version=$safeVersion" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "channel=$channel" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "is_prerelease=$($isPrerelease.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "matrix=$matrixJson" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+          Write-Host "Resolved release: tag=$tag version=$safeVersion channel=$channel prerelease=$isPrerelease"
+          Write-Host "Matrix: $matrixJson"
+
+  build:
+    name: Build (${{ matrix.rid }})
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJson(needs.prepare.outputs.matrix) }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK (${{ inputs.dotnet_version }})
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ inputs.dotnet_version }}
+
+      - name: Install Linux packaging & AOT prerequisites
+        if: runner.os == 'Linux'
+        env:
+          NEED_AOT: ${{ inputs.use_publish_script || inputs.try_aot }}
+        run: |
+          sudo apt-get update
+          if [ "$NEED_AOT" = "true" ]; then
+            sudo apt-get install -y clang zlib1g-dev zip
+          else
+            sudo apt-get install -y zip
+          fi
+
+      - name: Run automated tests
+        if: ${{ matrix.run_tests && inputs.test_project_path != '' && inputs.test_mode != 'skip' }}
+        shell: pwsh
+        env:
+          TEST_PROJECT: ${{ inputs.test_project_path }}
+          TEST_MODE: ${{ inputs.test_mode }}
+        run: |
+          if (-not (Test-Path $env:TEST_PROJECT)) {
+              Write-Warning "Test project '$($env:TEST_PROJECT)' not found; skipping."
+              exit 0
+          }
+          if ($env:TEST_MODE -eq 'dotnet-run') {
+              Write-Host "==> Running executable test harness: $($env:TEST_PROJECT)"
+              & dotnet run --project $env:TEST_PROJECT --configuration Release
+          } elseif ($env:TEST_MODE -eq 'dotnet-test') {
+              Write-Host "==> Running dotnet test: $($env:TEST_PROJECT)"
+              & dotnet test $env:TEST_PROJECT --configuration Release --nologo
+          } else {
+              throw "Unknown test_mode '$($env:TEST_MODE)'. Expected 'dotnet-test', 'dotnet-run', or 'skip'."
+          }
+          if ($LASTEXITCODE -ne 0) {
+              throw "Tests failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Build and package (${{ matrix.rid }})
+        shell: pwsh
+        env:
+          SLUG: ${{ inputs.slug }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          RID: ${{ matrix.rid }}
+          PROJECT_PATH: ${{ inputs.project_path }}
+          USE_PUBLISH_SCRIPT: ${{ inputs.use_publish_script }}
+          TRY_AOT: ${{ inputs.try_aot }}
+        run: |
+          $artifactsDir = Join-Path (Get-Location) 'artifacts'
+          New-Item -ItemType Directory -Path $artifactsDir -Force | Out-Null
+          $zipName = "$($env:SLUG)-$($env:VERSION)-$($env:RID).zip"
+          $zipPath = Join-Path $artifactsDir $zipName
+          $useScript = [bool]::Parse($env:USE_PUBLISH_SCRIPT)
+          $tryAot = [bool]::Parse($env:TRY_AOT)
+
+          if ($useScript -and (Test-Path './publish.ps1')) {
+              Write-Host "==> Building via repo ./publish.ps1 (Native AOT attempt) for $($env:RID)..."
+              & ./publish.ps1 -Runtime $env:RID -ZipPath $zipPath -SkipTests:$true -Aot:$true
+              if ($LASTEXITCODE -ne 0) {
+                  Write-Warning "Native AOT publish failed for $($env:RID); falling back to self-contained single-file JIT..."
+                  & ./publish.ps1 -Runtime $env:RID -ZipPath $zipPath -SkipTests:$true -Aot:$false
+                  if ($LASTEXITCODE -ne 0) {
+                      throw "publish.ps1 failed for $($env:RID) in both AOT and JIT modes."
+                  }
+              }
+          } else {
+              if (-not (Test-Path $env:PROJECT_PATH)) {
+                  throw "Project file not found: $($env:PROJECT_PATH)"
+              }
+
+              $outDir = Join-Path $artifactsDir "publish-$($env:RID)"
+              if (Test-Path $outDir) { Remove-Item $outDir -Recurse -Force }
+              New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+
+              $published = $false
+              if ($tryAot) {
+                  Write-Host "==> Attempting Native AOT publish for $($env:RID)..."
+                  & dotnet publish $env:PROJECT_PATH -c Release -r $env:RID -p:PublishAot=true -p:StripSymbols=true -o $outDir --nologo
+                  if ($LASTEXITCODE -eq 0) {
+                      $published = $true
+                  } else {
+                      Write-Warning "Native AOT failed for $($env:RID); falling back to self-contained single-file JIT..."
+                      Remove-Item $outDir -Recurse -Force
+                      New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+                  }
+              }
+
+              if (-not $published) {
+                  Write-Host "==> Publishing self-contained single-file JIT build for $($env:RID)..."
+                  & dotnet publish $env:PROJECT_PATH -c Release -r $env:RID `
+                      --self-contained true `
+                      -p:PublishSingleFile=true `
+                      -p:IncludeNativeLibrariesForSelfExtract=true `
+                      -p:DebugType=None `
+                      -p:DebugSymbols=false `
+                      -o $outDir `
+                      --nologo
+                  if ($LASTEXITCODE -ne 0) {
+                      throw "dotnet publish failed for $($env:RID) with exit code $LASTEXITCODE."
+                  }
+              }
+
+              # Remove stray PDB files
+              Get-ChildItem -Path $outDir -Filter '*.pdb' -Recurse -ErrorAction SilentlyContinue | Remove-Item -Force
+
+              # Detect assembly name to ensure executable bit on Unix
+              [xml]$csproj = Get-Content -Path $env:PROJECT_PATH
+              $asmName = $csproj.Project.PropertyGroup.AssemblyName | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1
+              if ([string]::IsNullOrWhiteSpace($asmName)) {
+                  $asmName = [System.IO.Path]::GetFileNameWithoutExtension($env:PROJECT_PATH)
+              }
+
+              $exeName = if ($env:RID.StartsWith('win', [System.StringComparison]::OrdinalIgnoreCase)) { "$asmName.exe" } else { $asmName }
+              $exePath = Join-Path $outDir $exeName
+              if (-not (Test-Path $exePath)) {
+                  throw "Expected executable not found after publish: $exePath"
+              }
+
+              if (($IsLinux -or $IsMacOS) -and -not $env:RID.StartsWith('win', [System.StringComparison]::OrdinalIgnoreCase)) {
+                  & chmod +x $exePath
+              }
+
+              if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+              if (($IsLinux -or $IsMacOS) -and (Get-Command 'zip' -ErrorAction SilentlyContinue)) {
+                  Push-Location $outDir
+                  try {
+                      & zip -r -q $zipPath .
+                      if ($LASTEXITCODE -ne 0) { throw "zip failed with exit code $LASTEXITCODE." }
+                  } finally {
+                      Pop-Location
+                  }
+              } else {
+                  $items = Get-ChildItem -Path $outDir
+                  Compress-Archive -Path $items.FullName -DestinationPath $zipPath -Force
+              }
+          }
+
+          if (-not (Test-Path $zipPath)) {
+              throw "Expected archive was not created: $zipPath"
+          }
+          $sizeMb = [math]::Round((Get-Item $zipPath).Length / 1MB, 2)
+          Write-Host "==> Packaged $zipName ($sizeMb MB)"
+
+      - name: Upload build artifact (${{ matrix.rid }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.slug }}-${{ matrix.rid }}
+          path: artifacts/${{ inputs.slug }}-${{ needs.prepare.outputs.version }}-${{ matrix.rid }}.zip
+          if-no-files-found: error
+
+  publish:
+    name: Publish to ${{ inputs.hub_owner }}/${{ inputs.hub_repo }}
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download built archives
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA-256 checksums
+        working-directory: dist
+        run: |
+          ls -lh
+          sha256sum *.zip | tee SHA256SUMS.txt
+
+      - name: Mint GitHub App token for GamesHub
+        id: app-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.GAMESHUB_APP_ID }}
+          private-key: ${{ secrets.GAMESHUB_APP_PRIVATE_KEY }}
+          owner: ${{ inputs.hub_owner }}
+          repositories: ${{ inputs.hub_repo }}
+
+      - name: Create or update GitHub Release and trigger Pages deploy
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          HUB_FULL_REPO: ${{ inputs.hub_owner }}/${{ inputs.hub_repo }}
+          SOURCE_REPO: ${{ github.event.repository.name }}
+          SOURCE_SHA: ${{ github.sha }}
+          SLUG: ${{ inputs.slug }}
+          DISPLAY_NAME: ${{ inputs.display_name }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+          CHANNEL: ${{ needs.prepare.outputs.channel }}
+          IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
+          EXTRA_NOTES: ${{ inputs.release_notes }}
+        run: |
+          $shortSha = $env:SOURCE_SHA.Substring(0, 7)
+          $isPre = [bool]::Parse($env:IS_PRERELEASE)
+          $builtAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm UTC')
+
+          $meta = [ordered]@{
+              repo    = $env:SOURCE_REPO
+              slug    = $env:SLUG
+              version = $env:VERSION
+              channel = $env:CHANNEL
+              commit  = $shortSha
+          } | ConvertTo-Json -Compress
+
+          $files = Get-ChildItem -Path 'dist' -File | Sort-Object Name
+          $assetList = ($files | ForEach-Object { "- ``$($_.Name)`` ($([math]::Round($_.Length / 1MB, 2)) MB)" }) -join "`n"
+
+          $title = if ($env:CHANNEL -eq 'nightly') {
+              "$($env:DISPLAY_NAME) — Nightly ($shortSha)"
+          } else {
+              "$($env:DISPLAY_NAME) $($env:VERSION)"
+          }
+
+          $notesLines = @(
+              "<!-- gameshub: $meta -->",
+              "",
+              "Automated self-contained release of **$($env:DISPLAY_NAME)** (``$($env:VERSION)``, built from commit ``$shortSha`` on $builtAt)."
+          )
+          if (-not [string]::IsNullOrWhiteSpace($env:EXTRA_NOTES)) {
+              $notesLines += ""
+              $notesLines += $env:EXTRA_NOTES.Trim()
+          }
+          $notesLines += @(
+              "",
+              "### Downloads",
+              $assetList,
+              "",
+              "No .NET runtime installation is required. Extract the archive for your OS and launch the executable."
+          )
+
+          $notesFile = Join-Path (Get-Location) 'release-notes.md'
+          ($notesLines -join "`n") | Set-Content -Path $notesFile -Encoding utf8
+
+          $assetPaths = $files | ForEach-Object { $_.FullName }
+
+          & gh release view $env:TAG --repo $env:HUB_FULL_REPO *> $null
+          if ($LASTEXITCODE -eq 0) {
+              Write-Host "==> Updating existing release $($env:TAG) on $($env:HUB_FULL_REPO)..."
+              & gh release upload $env:TAG @assetPaths --clobber --repo $env:HUB_FULL_REPO
+              if ($LASTEXITCODE -ne 0) { throw "Failed to upload release assets." }
+
+              $editArgs = @('release', 'edit', $env:TAG, '--title', $title, '--notes-file', $notesFile, '--repo', $env:HUB_FULL_REPO)
+              if ($isPre) {
+                  $editArgs += '--prerelease'
+              } else {
+                  $editArgs += '--prerelease=false'
+              }
+              & gh @editArgs
+              if ($LASTEXITCODE -ne 0) { throw "Failed to edit release metadata." }
+          } else {
+              Write-Host "==> Creating release $($env:TAG) on $($env:HUB_FULL_REPO)..."
+              $createArgs = @('release', 'create', $env:TAG) + $assetPaths + @('--title', $title, '--notes-file', $notesFile, '--repo', $env:HUB_FULL_REPO)
+              if ($isPre) {
+                  $createArgs += '--prerelease'
+                  $createArgs += '--latest=false'
+              }
+              & gh @createArgs
+              if ($LASTEXITCODE -ne 0) { throw "Failed to create release." }
+          }
+
+          Write-Host "==> Triggering GitHub Pages rebuild via repository_dispatch..."
+          & gh api "repos/$($env:HUB_FULL_REPO)/dispatches" `
+              -f event_type=game-released `
+              -f "client_payload[slug]=$env:SLUG" `
+              -f "client_payload[version]=$env:VERSION" `
+              -f "client_payload[tag]=$env:TAG"
+          if ($LASTEXITCODE -ne 0) {
+              Write-Warning "repository_dispatch failed (non-fatal if release webhook triggers Pages deploy)."
+          }

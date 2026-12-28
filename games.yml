@@ -1,0 +1,127 @@
+# GamesHub Registry
+# -------------------
+# Central manifest of games published through johnstrand/GamesHub.
+#
+# Top-level fields:
+#   owner    - GitHub user or org owning the GamesHub repository
+#   hub_repo - Name of the public GamesHub repository
+#   games    - Ordered list of game entries (displayed playable -> beta -> experiment)
+#
+# Per-game fields:
+#   repo        (required) Source repository name (under owner, or owner/repo)
+#   status      (required) playable | beta | experiment
+#   alias       (optional) Public display name overriding repo name
+#   slug        (optional) URL/tag/asset slug (defaults to slugified alias or repo)
+#   description (optional) Short summary shown on cards and detail drawer
+#   tags        (optional) List of genre/tech tags
+#   accent      (optional) CSS hex color used for banner and accents
+#   cover       (optional) Relative path under site/ (e.g. covers/my-game.png) or URL
+#   controls    (optional) Short keybinding hints shown in the detail drawer
+#   hidden      (optional) Set true to hide a game from the public site
+
+owner: johnstrand
+hub_repo: GamesHub
+
+games:
+  - repo: Astroon
+    status: playable
+    alias: Project ODAN
+    slug: project-odan
+    accent: "#38bdf8"
+    description: >-
+      A tactical twist on classic Asteroids: command an orbital defense-and-mining
+      station around a populated planet, dispatch autonomous mining probes into the
+      outer belt, and intercept gravity-curved inbound rocks while navigating
+      planetary line-of-sight occlusion.
+    tags:
+      - Orbital Defense
+      - Tactical Radar
+      - Strategy
+      - 2D
+    controls:
+      - "A / D — Nudge station orbit (prograde / retrograde)"
+      - "Mouse — Aim railgun & guided missiles"
+      - "Space — Pause"
+      - "- / Z and + / X — Time compression (1x / 2x / 4x)"
+
+  - repo: rootin-tootin-3d
+    status: playable
+    alias: RootinTootinShootin3d
+    slug: rootintootinshootin3d
+    accent: "#f97316"
+    description: >-
+      A retro PS1-era first-person roguelite shooter with 426x240 vertex-snapped
+      3D visuals, affine textures, 15-bit Bayer dithering, multi-story rooms,
+      rocket jumping, air dashes, and crosshair blink teleportation.
+    tags:
+      - FPS
+      - Roguelite
+      - PS1 Retro
+      - 3D
+    controls:
+      - "WASD — Move"
+      - "Mouse — Aim / Look"
+      - "Space — Jump"
+      - "Shift — Ground / Air Dash"
+      - "Left Click — Fire"
+      - "Right Click / E — Blink / Interact"
+
+  - repo: shooter
+    status: beta
+    alias: RootinTootinShootin
+    slug: rootintootinshootin
+    accent: "#eab308"
+    description: >-
+      A fast-paced top-down twin-stick shooter roguelite featuring procedurally
+      generated 5x5 dungeon floors, GPU screen-space raymarched 2D shadows,
+      elemental grenades, shrines, and smart AI enemy archetypes.
+    tags:
+      - Twin-Stick
+      - Roguelite
+      - Dynamic Lighting
+      - 2D
+    controls:
+      - "WASD / Arrows — Move"
+      - "Mouse / Left Click — Aim & Fire"
+      - "Space — Dash / Evade"
+      - "G — Throw Elemental Grenade"
+      - "E — Interact (Shrines & Pickups)"
+      - "F11 / Alt+Enter — Toggle Fullscreen"
+
+  - repo: TheDevilAndTheDeepBlueSea
+    status: experiment
+    slug: the-devil-and-the-deep-blue-sea
+    accent: "#14b8a6"
+    description: >-
+      A hi-bit pixel-art Cold War diesel-electric submarine stealth and tactics
+      game lived through a shimmering 2D acoustic field, thermocline depth bands,
+      wire-guided torpedoes, towed sonar arrays, and coastal ASW patrols.
+    tags:
+      - Submarine
+      - Stealth
+      - Tactics
+      - Pixel Art
+    controls:
+      - "A / D or Left / Right — Helm rudder"
+      - "W / S or Up / Down — Speed telegraph"
+      - "F1–F4 — Depth bands (Surface / Periscope / Shallow / Deep)"
+      - "P / K / R / E — Periscope / Snorkel / Radar / ESM"
+      - "G — Active Sonar Ping · Z — Rig for Silent"
+      - "Q / F — Cycle & Fire Torpedo · Space — Tactical Pause"
+
+  - repo: this-ship-of-mine
+    status: experiment
+    slug: this-ship-of-mine
+    accent: "#a855f7"
+    description: >-
+      A hard-sci-fi 2D Newtonian space roguelike with true F=ma inertia, cargo
+      tonnage, seamless zoom from hull operations to a full-system CIC vector
+      map, physical polygon asteroid cleaving, and silent heat-sink drifting.
+    tags:
+      - Sci-Fi
+      - Newtonian Physics
+      - Roguelike
+      - Space
+    controls:
+      - "Mouse Wheel — Seamless zoom (Hull ↔ CIC vector map)"
+      - "Check in-game tutorial / controls overlay"
