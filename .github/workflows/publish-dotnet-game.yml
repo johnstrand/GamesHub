@@ -144,14 +144,14 @@ jobs:
               throw "Input 'platforms' must contain at least one RID."
           }
 
-          $hasWin = $rids -contains 'win-x64'
+          $hasLinux = $rids -contains 'linux-x64'
           $matrix = @()
           for ($i = 0; $i -lt $rids.Count; $i++) {
               $rid = [string]$rids[$i]
               if (-not $osMap.ContainsKey($rid)) {
                   throw "Unsupported RID '$rid'. Supported: $($osMap.Keys -join ', ')."
               }
-              $runTests = if ($hasWin) { $rid -eq 'win-x64' } else { $i -eq 0 }
+              $runTests = if ($hasLinux) { $rid -eq 'linux-x64' } else { $i -eq 0 }
               $matrix += [ordered]@{
                   rid       = $rid
                   os        = $osMap[$rid]
@@ -204,21 +204,21 @@ jobs:
         if: ${{ matrix.run_tests && inputs.test_project_path != '' && inputs.test_mode != 'skip' }}
         shell: pwsh
         env:
-          TEST_PROJECT: ${{ inputs.test_project_path }}
-          TEST_MODE: ${{ inputs.test_mode }}
+          GHUB_TEST_PROJECT: ${{ inputs.test_project_path }}
+          GHUB_TEST_MODE: ${{ inputs.test_mode }}
         run: |
-          if (-not (Test-Path $env:TEST_PROJECT)) {
-              Write-Warning "Test project '$($env:TEST_PROJECT)' not found; skipping."
+          if (-not (Test-Path $env:GHUB_TEST_PROJECT)) {
+              Write-Warning "Test project '$($env:GHUB_TEST_PROJECT)' not found; skipping."
               exit 0
           }
-          if ($env:TEST_MODE -eq 'dotnet-run') {
-              Write-Host "==> Running executable test harness: $($env:TEST_PROJECT)"
-              & dotnet run --project $env:TEST_PROJECT --configuration Release
-          } elseif ($env:TEST_MODE -eq 'dotnet-test') {
-              Write-Host "==> Running dotnet test: $($env:TEST_PROJECT)"
-              & dotnet test $env:TEST_PROJECT --configuration Release --nologo
+          if ($env:GHUB_TEST_MODE -eq 'dotnet-run') {
+              Write-Host "==> Running executable test harness: $($env:GHUB_TEST_PROJECT)"
+              & dotnet run --project $env:GHUB_TEST_PROJECT --configuration Release
+          } elseif ($env:GHUB_TEST_MODE -eq 'dotnet-test') {
+              Write-Host "==> Running dotnet test: $($env:GHUB_TEST_PROJECT)"
+              & dotnet test $env:GHUB_TEST_PROJECT --configuration Release --nologo
           } else {
-              throw "Unknown test_mode '$($env:TEST_MODE)'. Expected 'dotnet-test', 'dotnet-run', or 'skip'."
+              throw "Unknown test_mode '$($env:GHUB_TEST_MODE)'. Expected 'dotnet-test', 'dotnet-run', or 'skip'."
           }
           if ($LASTEXITCODE -ne 0) {
               throw "Tests failed with exit code $LASTEXITCODE."
@@ -227,55 +227,55 @@ jobs:
       - name: Build and package (${{ matrix.rid }})
         shell: pwsh
         env:
-          SLUG: ${{ inputs.slug }}
-          VERSION: ${{ needs.prepare.outputs.version }}
-          RID: ${{ matrix.rid }}
-          PROJECT_PATH: ${{ inputs.project_path }}
-          USE_PUBLISH_SCRIPT: ${{ inputs.use_publish_script }}
-          TRY_AOT: ${{ inputs.try_aot }}
+          GHUB_SLUG: ${{ inputs.slug }}
+          GHUB_VERSION: ${{ needs.prepare.outputs.version }}
+          GHUB_RID: ${{ matrix.rid }}
+          GHUB_PROJECT_PATH: ${{ inputs.project_path }}
+          GHUB_USE_PUBLISH_SCRIPT: ${{ inputs.use_publish_script }}
+          GHUB_TRY_AOT: ${{ inputs.try_aot }}
         run: |
           $artifactsDir = Join-Path (Get-Location) 'artifacts'
           New-Item -ItemType Directory -Path $artifactsDir -Force | Out-Null
-          $zipName = "$($env:SLUG)-$($env:VERSION)-$($env:RID).zip"
+          $zipName = "$($env:GHUB_SLUG)-$($env:GHUB_VERSION)-$($env:GHUB_RID).zip"
           $zipPath = Join-Path $artifactsDir $zipName
-          $useScript = [bool]::Parse($env:USE_PUBLISH_SCRIPT)
-          $tryAot = [bool]::Parse($env:TRY_AOT)
+          $useScript = [bool]::Parse($env:GHUB_USE_PUBLISH_SCRIPT)
+          $tryAot = [bool]::Parse($env:GHUB_TRY_AOT)
 
           if ($useScript -and (Test-Path './publish.ps1')) {
-              Write-Host "==> Building via repo ./publish.ps1 (Native AOT attempt) for $($env:RID)..."
-              & ./publish.ps1 -Runtime $env:RID -ZipPath $zipPath -SkipTests:$true -Aot:$true
+              Write-Host "==> Building via repo ./publish.ps1 (Native AOT attempt) for $($env:GHUB_RID)..."
+              & ./publish.ps1 -Runtime $env:GHUB_RID -ZipPath $zipPath -SkipTests:$true -Aot:$true
               if ($LASTEXITCODE -ne 0) {
-                  Write-Warning "Native AOT publish failed for $($env:RID); falling back to self-contained single-file JIT..."
-                  & ./publish.ps1 -Runtime $env:RID -ZipPath $zipPath -SkipTests:$true -Aot:$false
+                  Write-Warning "Native AOT publish failed for $($env:GHUB_RID); falling back to self-contained single-file JIT..."
+                  & ./publish.ps1 -Runtime $env:GHUB_RID -ZipPath $zipPath -SkipTests:$true -Aot:$false
                   if ($LASTEXITCODE -ne 0) {
-                      throw "publish.ps1 failed for $($env:RID) in both AOT and JIT modes."
+                      throw "publish.ps1 failed for $($env:GHUB_RID) in both AOT and JIT modes."
                   }
               }
           } else {
-              if (-not (Test-Path $env:PROJECT_PATH)) {
-                  throw "Project file not found: $($env:PROJECT_PATH)"
+              if (-not (Test-Path $env:GHUB_PROJECT_PATH)) {
+                  throw "Project file not found: $($env:GHUB_PROJECT_PATH)"
               }
 
-              $outDir = Join-Path $artifactsDir "publish-$($env:RID)"
+              $outDir = Join-Path $artifactsDir "publish-$($env:GHUB_RID)"
               if (Test-Path $outDir) { Remove-Item $outDir -Recurse -Force }
               New-Item -ItemType Directory -Path $outDir -Force | Out-Null
 
               $published = $false
               if ($tryAot) {
-                  Write-Host "==> Attempting Native AOT publish for $($env:RID)..."
-                  & dotnet publish $env:PROJECT_PATH -c Release -r $env:RID -p:PublishAot=true -p:StripSymbols=true -o $outDir --nologo
+                  Write-Host "==> Attempting Native AOT publish for $($env:GHUB_RID)..."
+                  & dotnet publish $env:GHUB_PROJECT_PATH -c Release -r $env:GHUB_RID -p:PublishAot=true -p:StripSymbols=true -o $outDir --nologo
                   if ($LASTEXITCODE -eq 0) {
                       $published = $true
                   } else {
-                      Write-Warning "Native AOT failed for $($env:RID); falling back to self-contained single-file JIT..."
+                      Write-Warning "Native AOT failed for $($env:GHUB_RID); falling back to self-contained single-file JIT..."
                       Remove-Item $outDir -Recurse -Force
                       New-Item -ItemType Directory -Path $outDir -Force | Out-Null
                   }
               }
 
               if (-not $published) {
-                  Write-Host "==> Publishing self-contained single-file JIT build for $($env:RID)..."
-                  & dotnet publish $env:PROJECT_PATH -c Release -r $env:RID `
+                  Write-Host "==> Publishing self-contained single-file JIT build for $($env:GHUB_RID)..."
+                  & dotnet publish $env:GHUB_PROJECT_PATH -c Release -r $env:GHUB_RID `
                       --self-contained true `
                       -p:PublishSingleFile=true `
                       -p:IncludeNativeLibrariesForSelfExtract=true `
@@ -284,7 +284,7 @@ jobs:
                       -o $outDir `
                       --nologo
                   if ($LASTEXITCODE -ne 0) {
-                      throw "dotnet publish failed for $($env:RID) with exit code $LASTEXITCODE."
+                      throw "dotnet publish failed for $($env:GHUB_RID) with exit code $LASTEXITCODE."
                   }
               }
 
@@ -292,19 +292,19 @@ jobs:
               Get-ChildItem -Path $outDir -Filter '*.pdb' -Recurse -ErrorAction SilentlyContinue | Remove-Item -Force
 
               # Detect assembly name to ensure executable bit on Unix
-              [xml]$csproj = Get-Content -Path $env:PROJECT_PATH
+              [xml]$csproj = Get-Content -Path $env:GHUB_PROJECT_PATH
               $asmName = $csproj.Project.PropertyGroup.AssemblyName | Where-Object { -not [string]::IsNullOrWhiteSpace($_) } | Select-Object -First 1
               if ([string]::IsNullOrWhiteSpace($asmName)) {
-                  $asmName = [System.IO.Path]::GetFileNameWithoutExtension($env:PROJECT_PATH)
+                  $asmName = [System.IO.Path]::GetFileNameWithoutExtension($env:GHUB_PROJECT_PATH)
               }
 
-              $exeName = if ($env:RID.StartsWith('win', [System.StringComparison]::OrdinalIgnoreCase)) { "$asmName.exe" } else { $asmName }
+              $exeName = if ($env:GHUB_RID.StartsWith('win', [System.StringComparison]::OrdinalIgnoreCase)) { "$asmName.exe" } else { $asmName }
               $exePath = Join-Path $outDir $exeName
               if (-not (Test-Path $exePath)) {
                   throw "Expected executable not found after publish: $exePath"
               }
 
-              if (($IsLinux -or $IsMacOS) -and -not $env:RID.StartsWith('win', [System.StringComparison]::OrdinalIgnoreCase)) {
+              if (($IsLinux -or $IsMacOS) -and -not $env:GHUB_RID.StartsWith('win', [System.StringComparison]::OrdinalIgnoreCase)) {
                   & chmod +x $exePath
               }
 
@@ -337,7 +337,7 @@ jobs:
           if-no-files-found: error
 
   publish:
-    name: Publish to ${{ inputs.hub_owner }}/${{ inputs.hub_repo }}
+    name: Publish to GamesHub
     needs: [prepare, build]
     runs-on: ubuntu-latest
     steps:
@@ -371,7 +371,7 @@ jobs:
           SOURCE_SHA: ${{ github.sha }}
           SLUG: ${{ inputs.slug }}
           DISPLAY_NAME: ${{ inputs.display_name }}
-          VERSION: ${{ needs.prepare.outputs.version }}
+          GHUB_VERSION: ${{ needs.prepare.outputs.version }}
           TAG: ${{ needs.prepare.outputs.tag }}
           CHANNEL: ${{ needs.prepare.outputs.channel }}
           IS_PRERELEASE: ${{ needs.prepare.outputs.is_prerelease }}
@@ -384,7 +384,7 @@ jobs:
           $meta = [ordered]@{
               repo    = $env:SOURCE_REPO
               slug    = $env:SLUG
-              version = $env:VERSION
+              version = $env:GHUB_VERSION
               channel = $env:CHANNEL
               commit  = $shortSha
           } | ConvertTo-Json -Compress
@@ -395,13 +395,13 @@ jobs:
           $title = if ($env:CHANNEL -eq 'nightly') {
               "$($env:DISPLAY_NAME) — Nightly ($shortSha)"
           } else {
-              "$($env:DISPLAY_NAME) $($env:VERSION)"
+              "$($env:DISPLAY_NAME) $($env:GHUB_VERSION)"
           }
 
           $notesLines = @(
               "<!-- gameshub: $meta -->",
               "",
-              "Automated self-contained release of **$($env:DISPLAY_NAME)** (``$($env:VERSION)``, built from commit ``$shortSha`` on $builtAt)."
+              "Automated self-contained release of **$($env:DISPLAY_NAME)** (``$($env:GHUB_VERSION)``, built from commit ``$shortSha`` on $builtAt)."
           )
           if (-not [string]::IsNullOrWhiteSpace($env:EXTRA_NOTES)) {
               $notesLines += ""
@@ -449,7 +449,7 @@ jobs:
           & gh api "repos/$($env:HUB_FULL_REPO)/dispatches" `
               -f event_type=game-released `
               -f "client_payload[slug]=$env:SLUG" `
-              -f "client_payload[version]=$env:VERSION" `
+              -f "client_payload[version]=$env:GHUB_VERSION" `
               -f "client_payload[tag]=$env:TAG"
           if ($LASTEXITCODE -ne 0) {
               Write-Warning "repository_dispatch failed (non-fatal if release webhook triggers Pages deploy)."
