@@ -53,5 +53,5 @@ Delete the local `.pem` file (or keep it in your password manager) after syncing
 
 ## Step 5: Publish!
 
-- For **Playable / Beta** games (`Astroon`, `rootin-tootin-3d`, `shooter`): push a `v*` tag, publish a GitHub Release, or run the **Publish to GamesHub** workflow manually from the repo's **Actions** tab.
-- For **Experiment** games (`TheDevilAndTheDeepBlueSea`, `this-ship-of-mine`): pushing to `main` automatically updates the rolling `<slug>-nightly` prerelease. You can also run manually or push a `v*` tag anytime.
+- Pushing to `main`/`master` in any registered game repository automatically publishes a new release and increments its version (`v0.0.1` → … → `v0.0.9` → `v0.1.0` → …).
+- You can also push a `v*` tag, publish a GitHub Release, or run the **Publish to GamesHub** workflow manually from the repo's **Actions** tab (with an optional explicit version).

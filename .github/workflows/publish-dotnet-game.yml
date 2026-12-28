@@ -51,7 +51,7 @@ on:
         default: ''
         type: string
       rolling_on_branch_push:
-        description: 'When triggered by a branch push, publish to a rolling <slug>-nightly prerelease'
+        description: 'Deprecated/unused; kept for backward compatibility (branch pushes now auto-increment versions unless explicit version: nightly is set)'
         required: false
         default: false
         type: boolean
@@ -97,10 +97,21 @@ jobs:
       is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
       matrix: ${{ steps.meta.outputs.matrix }}
     steps:
+      - name: Mint GitHub App token for GamesHub
+        id: app-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.GAMESHUB_APP_ID }}
+          private-key: ${{ secrets.GAMESHUB_APP_PRIVATE_KEY }}
+          owner: ${{ inputs.hub_owner }}
+          repositories: ${{ inputs.hub_repo }}
+
       - name: Resolve version, tag, and build matrix
         id: meta
         shell: pwsh
         env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          HUB_FULL_REPO: ${{ inputs.hub_owner }}/${{ inputs.hub_repo }}
           INPUT_SLUG: ${{ inputs.slug }}
           INPUT_VERSION: ${{ inputs.version }}
           INPUT_ROLLING: ${{ inputs.rolling_on_branch_push }}
@@ -116,7 +127,6 @@ jobs:
               throw "Input 'slug' must not be empty."
           }
 
-          $rolling = [bool]::Parse($env:INPUT_ROLLING)
           $explicit = if ($null -eq $env:INPUT_VERSION) { '' } else { $env:INPUT_VERSION.Trim() }
 
           if (-not [string]::IsNullOrWhiteSpace($explicit)) {
@@ -125,12 +135,57 @@ jobs:
           } elseif ($env:REF_TYPE -eq 'tag' -and -not [string]::IsNullOrWhiteSpace($env:REF_NAME)) {
               $version = $env:REF_NAME.Trim()
               $channel = 'stable'
-          } elseif ($env:EVENT_NAME -eq 'push' -and $rolling) {
-              $version = 'nightly'
-              $channel = 'nightly'
           } else {
-              $version = "v0.1.$($env:RUN_NUMBER)"
+              $rawTags = & gh api --paginate "repos/$($env:HUB_FULL_REPO)/releases?per_page=100" --jq '.[] | select(.draft == false) | .tag_name'
+              if ($LASTEXITCODE -ne 0) {
+                  throw "Failed to list existing releases on $($env:HUB_FULL_REPO) for auto-versioning."
+              }
+
+              $pattern = "^$([regex]::Escape($slug))-v?(\d+)\.(\d+)\.(\d+)$"
+              $found = $false
+              $maxMajor = 0
+              $maxMinor = 0
+              $maxPatch = 0
+
+              foreach ($line in @($rawTags)) {
+                  if ([string]::IsNullOrWhiteSpace($line)) { continue }
+                  $m = [regex]::Match($line.Trim(), $pattern, [System.Text.RegularExpressions.RegexOptions]::IgnoreCase)
+                  if (-not $m.Success) { continue }
+                  $maj = [int]$m.Groups[1].Value
+                  $min = [int]$m.Groups[2].Value
+                  $pat = [int]$m.Groups[3].Value
+                  if (-not $found -or
+                      $maj -gt $maxMajor -or
+                      ($maj -eq $maxMajor -and $min -gt $maxMinor) -or
+                      ($maj -eq $maxMajor -and $min -eq $maxMinor -and $pat -gt $maxPatch)) {
+                      $found = $true
+                      $maxMajor = $maj
+                      $maxMinor = $min
+                      $maxPatch = $pat
+                  }
+              }
+
+              if (-not $found) {
+                  $nextMajor = 0
+                  $nextMinor = 0
+                  $nextPatch = 1
+              } else {
+                  $nextMajor = $maxMajor
+                  $nextMinor = $maxMinor
+                  $nextPatch = $maxPatch + 1
+                  if ($nextPatch -ge 10) {
+                      $nextMinor += [int][math]::Floor($nextPatch / 10)
+                      $nextPatch = $nextPatch % 10
+                  }
+                  if ($nextMinor -ge 10) {
+                      $nextMajor += [int][math]::Floor($nextMinor / 10)
+                      $nextMinor = $nextMinor % 10
+                  }
+              }
+
+              $version = "v$nextMajor.$nextMinor.$nextPatch"
               $channel = 'stable'
+              Write-Host "Auto-incremented version for '$slug': $version (previous max found: $found -> $maxMajor.$maxMinor.$maxPatch)"
           }
 
           # Normalize tag safely

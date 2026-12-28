@@ -20,7 +20,7 @@ See [`docs/GITHUB_APP_SETUP.md`](docs/GITHUB_APP_SETUP.md) to create the `GamesH
 1. Add an entry under `games:` in [`games.yml`](games.yml) and push to `main`.
 2. Add `.github/workflows/publish-gameshub.yml` to the private game repo calling `johnstrand/GamesHub/.github/workflows/publish-dotnet-game.yml@main`.
 3. Run `.\scripts\sync-secrets.ps1 -AppId <id> -PrivateKeyPath <pem> -Repos @('<repo>')`.
-4. Trigger a release (`v*` tag, GitHub Release, manual dispatch, or push to `main` if `rolling_on_branch_push: true`).
+4. Push to `main`/`master` to auto-publish with an incrementing version (`v0.0.1` → … → `v0.0.9` → `v0.1.0`), or trigger via a `v*` tag, GitHub Release, or manual dispatch.
 
 ## Local Preview
 
