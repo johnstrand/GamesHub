@@ -29,11 +29,22 @@ def slugify(value: str) -> str:
     return slug or "game"
 
 
+MINOR_WORDS = {"of", "and", "the", "in", "on", "to", "a", "an", "for", "by", "at"}
+
+
 def humanize_repo(repo_name: str) -> str:
     base = repo_name.split("/")[-1]
     spaced = re.sub(r"[-_]+", " ", base)
     spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", spaced)
-    return spaced.strip()
+    words = spaced.strip().split()
+    out: list[str] = []
+    for i, word in enumerate(words):
+        lower = word.lower()
+        if i > 0 and lower in MINOR_WORDS:
+            out.append(lower)
+        else:
+            out.append(word[:1].upper() + word[1:])
+    return " ".join(out)
 
 
 def fetch_json(url: str, token: str | None) -> tuple[Any, dict[str, str]]:
