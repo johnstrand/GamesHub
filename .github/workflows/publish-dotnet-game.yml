@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       slug:
-        description: 'Public URL/tag/asset slug (e.g. project-odan)'
+        description: 'Public URL/tag/asset slug (e.g. project-odam)'
         required: true
         type: string
       display_name:

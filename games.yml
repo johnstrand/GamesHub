@@ -25,8 +25,8 @@ hub_repo: GamesHub
 games:
   - repo: Astroon
     status: playable
-    alias: Project ODAN
-    slug: project-odan
+    alias: Project ODAM
+    slug: project-odam
     accent: "#38bdf8"
     description: >-
       A tactical twist on classic Asteroids: command an orbital defense-and-mining
