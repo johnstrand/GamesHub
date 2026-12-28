@@ -88,6 +88,30 @@ games:
       - "E — Interact (Shrines & Pickups)"
       - "F11 / Alt+Enter — Toggle Fullscreen"
 
+  - repo: ready-steady-breach
+    status: beta
+    slug: ready-steady-breach
+    accent: "#ef4444"
+    description: >-
+      A 2D top-down real-time-with-pause tactical CQB squad roguelite. Command a
+      4-operator strike team through procedurally generated facilities: pause to
+      draw movement paths, lock independent firing cones, coordinate synchronized
+      door breaches with Alpha/Bravo/Charlie go-codes, and extract before the
+      squad is lost.
+    tags:
+      - Tactical
+      - Real-Time with Pause
+      - Roguelite
+      - 2D
+    controls:
+      - "Space — Tactical pause"
+      - "1–4 / Left Click — Select operator (double-tap to focus camera)"
+      - "Left Drag — Move / draw waypoint path"
+      - "Right Drag — Aim / lock view cone"
+      - "Z / X / C — Assign or trigger Alpha / Bravo / Charlie go-codes"
+      - "G — Aim & throw grenade · P — Cycle posture"
+      - "WASD / Mouse Wheel — Pan & zoom camera · Tab — Toggle minimap"
+
   - repo: TheDevilAndTheDeepBlueSea
     status: experiment
     slug: the-devil-and-the-deep-blue-sea
