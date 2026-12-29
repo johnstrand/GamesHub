@@ -169,7 +169,6 @@
       const otherAssets = latest ? latest.assets.filter((a) => a !== primary) : [];
       const versionText = latest ? (latest.channel === "nightly" ? "nightly" : latest.version) : "No build yet";
       const dateText = latest ? formatDate(latest.published_at) : "";
-      const repoLabel = g.alias ? g.repo : g.slug;
       const coverHtml = g.cover
         ? `<img class="cover-img" src="${escapeHtml(g.cover)}" alt="${escapeHtml(g.display_name)} cover" loading="lazy" />`
         : "";
@@ -208,10 +207,7 @@
             <div class="banner-title-ghost">${escapeHtml(g.display_name)}</div>
           </div>
           <div class="card-body">
-            <div class="card-meta">
-              <span>Source: <code>${escapeHtml(repoLabel)}</code></span>
-              <span>${escapeHtml(dateText)}</span>
-            </div>
+            ${dateText ? `<div class="card-meta"><span>Updated ${escapeHtml(dateText)}</span></div>` : ""}
             <p class="card-desc">${escapeHtml(g.description || "No description provided.")}</p>
             ${tagsHtml ? `<div class="tag-row">${tagsHtml}</div>` : ""}
             <div class="card-footer">
@@ -242,9 +238,7 @@
     }
     els.modalBadges.innerHTML = badges.join("");
     els.modalTitle.textContent = game.display_name;
-    els.modalRepo.textContent = game.alias
-      ? `${game.repo} · #${game.slug}`
-      : `#${game.slug}`;
+    els.modalRepo.textContent = `#${game.slug}`;
 
     const controlsHtml = (game.controls || []).length
       ? `
