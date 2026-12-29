@@ -10,8 +10,6 @@ on:
       - '.github/workflows/deploy-pages.yml'
   repository_dispatch:
     types: [game-released]
-  release:
-    types: [published, edited, deleted]
   workflow_dispatch:
 
 permissions:
