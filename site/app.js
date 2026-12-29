@@ -129,6 +129,16 @@
     return `<span class="badge badge-${escapeHtml(status)}">${escapeHtml(label)}</span>`;
   }
 
+  function buildModeBadge(mode, isModal = false) {
+    if (mode === "aot") {
+      return `<span class="${isModal ? "badge badge-aot" : "aot-pill"}" title="Compiled with .NET Native AOT">Native AOT</span>`;
+    }
+    if (mode === "partial") {
+      return `<span class="${isModal ? "badge badge-beta" : "aot-pill aot-pill-partial"}" title="Native AOT on some platforms, JIT fallback on others">Partial AOT</span>`;
+    }
+    return "";
+  }
+
   function updateCounts() {
     const counts = state.catalog?.counts || {};
     document.getElementById("count-all").textContent = counts.total ?? 0;
@@ -149,6 +159,7 @@
         g.alias || "",
         g.slug,
         g.description || "",
+        g.aot ? "aot native aot" : (g.build_mode === "partial" ? "partial aot" : "jit"),
         ...(g.tags || []),
       ].join(" ").toLowerCase();
       return hay.includes(q);
@@ -169,6 +180,7 @@
       const otherAssets = latest ? latest.assets.filter((a) => a !== primary) : [];
       const versionText = latest ? (latest.channel === "nightly" ? "nightly" : latest.version) : "No build yet";
       const dateText = latest ? formatDate(latest.published_at) : "";
+      const aotBadge = buildModeBadge(g.build_mode, false);
       const coverHtml = g.cover
         ? `<img class="cover-img" src="${escapeHtml(g.cover)}" alt="${escapeHtml(g.display_name)} cover" loading="lazy" />`
         : "";
@@ -207,7 +219,7 @@
             <div class="banner-title-ghost">${escapeHtml(g.display_name)}</div>
           </div>
           <div class="card-body">
-            ${dateText ? `<div class="card-meta"><span>Updated ${escapeHtml(dateText)}</span></div>` : ""}
+            ${(aotBadge || dateText) ? `<div class="card-meta">${aotBadge}${dateText ? `<span>Updated ${escapeHtml(dateText)}</span>` : ""}</div>` : ""}
             <p class="card-desc">${escapeHtml(g.description || "No description provided.")}</p>
             ${tagsHtml ? `<div class="tag-row">${tagsHtml}</div>` : ""}
             <div class="card-footer">
@@ -233,6 +245,8 @@
 
     els.modalAccent.style.background = game.accent || "#38bdf8";
     const badges = [statusBadge(game.status)];
+    const modalAot = buildModeBadge(game.build_mode, true);
+    if (modalAot) badges.push(modalAot);
     if (game.latest_release?.channel === "nightly") {
       badges.push(`<span class="badge badge-nightly">Nightly</span>`);
     }
@@ -257,7 +271,7 @@
             <div class="asset-row">
               <a href="${escapeHtml(a.download_url)}" rel="noopener">↓ ${escapeHtml(a.label)}</a>
               <div class="asset-meta">
-                <span>${escapeHtml(formatBytes(a.size))}${a.download_count ? ` · ${a.download_count} dl` : ""}</span>
+                <span>${escapeHtml(formatBytes(a.size))}${a.build_mode ? ` · ${a.build_mode === "aot" ? "AOT" : "JIT"}` : ""}${a.download_count ? ` · ${a.download_count} dl` : ""}</span>
                 ${a.sha256 ? `<button class="copy-sha" type="button" data-sha="${escapeHtml(a.sha256)}" title="${escapeHtml(a.sha256)}">Copy SHA256</button>` : ""}
               </div>
             </div>
@@ -269,6 +283,7 @@
                 <div class="release-title">
                   <span>${escapeHtml(rel.name)}</span>
                   ${rel.channel === "nightly" ? `<span class="badge badge-nightly">Nightly</span>` : ""}
+                  ${buildModeBadge(rel.build_mode, false)}
                   ${rel.commit ? `<span class="version-chip">${escapeHtml(rel.commit)}</span>` : ""}
                 </div>
                 <span class="release-date">${escapeHtml(formatDate(rel.published_at))}</span>

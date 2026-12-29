@@ -347,11 +347,14 @@ jobs:
           $zipPath = Join-Path $artifactsDir $zipName
           $useScript = [bool]::Parse($env:GHUB_USE_PUBLISH_SCRIPT)
           $tryAot = [bool]::Parse($env:GHUB_TRY_AOT)
+          $buildMode = 'jit'
 
           if ($useScript -and (Test-Path './publish.ps1')) {
               Write-Host "==> Building via repo ./publish.ps1 (Native AOT attempt) for $($env:GHUB_RID)..."
               & ./publish.ps1 -Runtime $env:GHUB_RID -ZipPath $zipPath -SkipTests:$true -Aot:$true
-              if ($LASTEXITCODE -ne 0) {
+              if ($LASTEXITCODE -eq 0) {
+                  $buildMode = 'aot'
+              } else {
                   Write-Warning "Native AOT publish failed for $($env:GHUB_RID); falling back to self-contained single-file JIT..."
                   & ./publish.ps1 -Runtime $env:GHUB_RID -ZipPath $zipPath -SkipTests:$true -Aot:$false
                   if ($LASTEXITCODE -ne 0) {
@@ -373,6 +376,7 @@ jobs:
                   & dotnet publish $env:GHUB_PROJECT_PATH -c Release -r $env:GHUB_RID -p:PublishAot=true -p:StripSymbols=true -o $outDir --nologo
                   if ($LASTEXITCODE -eq 0) {
                       $published = $true
+                      $buildMode = 'aot'
                   } else {
                       Write-Warning "Native AOT failed for $($env:GHUB_RID); falling back to self-contained single-file JIT..."
                       Remove-Item $outDir -Recurse -Force
@@ -434,13 +438,22 @@ jobs:
               throw "Expected archive was not created: $zipPath"
           }
           $sizeMb = [math]::Round((Get-Item $zipPath).Length / 1MB, 2)
-          Write-Host "==> Packaged $zipName ($sizeMb MB)"
+          $metaName = "$($env:GHUB_SLUG)-$($env:GHUB_VERSION)-$($env:GHUB_RID).meta.json"
+          $metaPath = Join-Path $artifactsDir $metaName
+          [ordered]@{
+              rid  = $env:GHUB_RID
+              mode = $buildMode
+              aot  = ($buildMode -eq 'aot')
+          } | ConvertTo-Json -Compress | Set-Content -Path $metaPath -Encoding utf8
+          Write-Host "==> Packaged $zipName ($sizeMb MB, mode=$buildMode)"
 
       - name: Upload build artifact (${{ matrix.rid }})
         uses: actions/upload-artifact@v4
         with:
           name: ${{ inputs.slug }}-${{ matrix.rid }}
-          path: artifacts/${{ inputs.slug }}-${{ needs.prepare.outputs.version }}-${{ matrix.rid }}.zip
+          path: |
+            artifacts/${{ inputs.slug }}-${{ needs.prepare.outputs.version }}-${{ matrix.rid }}.zip
+            artifacts/${{ inputs.slug }}-${{ needs.prepare.outputs.version }}-${{ matrix.rid }}.meta.json
           if-no-files-found: error
 
   publish:
@@ -495,16 +508,54 @@ jobs:
           $isPre = [bool]::Parse($env:IS_PRERELEASE)
           $builtAt = (Get-Date).ToUniversalTime().ToString('yyyy-MM-dd HH:mm UTC')
 
+          $buildModes = [ordered]@{}
+          $metaFiles = Get-ChildItem -Path 'dist' -Filter '*.meta.json' -File | Sort-Object Name
+          foreach ($mf in $metaFiles) {
+              try {
+                  $mObj = Get-Content -Path $mf.FullName -Raw | ConvertFrom-Json
+                  if ($mObj.rid -and $mObj.mode) {
+                      $buildModes[[string]$mObj.rid] = ([string]$mObj.mode).ToLowerInvariant()
+                  }
+              } catch {
+                  Write-Warning "Could not parse build metadata file $($mf.Name)"
+              }
+              Remove-Item -Path $mf.FullName -Force
+          }
+
+          $modeValues = @($buildModes.Values)
+          $aotCount = @($modeValues | Where-Object { $_ -eq 'aot' }).Count
+          $releaseBuildMode = if ($modeValues.Count -gt 0 -and $aotCount -eq $modeValues.Count) {
+              'aot'
+          } elseif ($aotCount -gt 0) {
+              'partial'
+          } else {
+              'jit'
+          }
+          $releaseAot = ($releaseBuildMode -eq 'aot')
+
           $meta = [ordered]@{
-              repo    = $env:SOURCE_REPO
-              slug    = $env:SLUG
-              version = $env:GHUB_VERSION
-              channel = $env:CHANNEL
-              commit  = $shortSha
+              repo        = $env:SOURCE_REPO
+              slug        = $env:SLUG
+              version     = $env:GHUB_VERSION
+              channel     = $env:CHANNEL
+              commit      = $shortSha
+              aot         = $releaseAot
+              build_mode  = $releaseBuildMode
+              build_modes = $buildModes
           } | ConvertTo-Json -Compress
 
           $files = Get-ChildItem -Path 'dist' -File | Sort-Object Name
-          $assetList = ($files | ForEach-Object { "- ``$($_.Name)`` ($([math]::Round($_.Length / 1MB, 2)) MB)" }) -join "`n"
+          $assetList = ($files | ForEach-Object {
+              $sizeText = "$([math]::Round($_.Length / 1MB, 2)) MB"
+              $modeSuffix = ''
+              foreach ($ridKey in $buildModes.Keys) {
+                  if ($_.Name.ToLowerInvariant().Contains($ridKey.ToLowerInvariant())) {
+                      $modeSuffix = if ($buildModes[$ridKey] -eq 'aot') { ' · Native AOT' } else { ' · JIT' }
+                      break
+                  }
+              }
+              "- ``$($_.Name)`` ($sizeText$modeSuffix)"
+          }) -join "`n"
 
           $title = if ($env:CHANNEL -eq 'nightly') {
               "$($env:DISPLAY_NAME) — Nightly ($shortSha)"

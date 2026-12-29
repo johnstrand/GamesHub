@@ -17,6 +17,7 @@
 #   accent      (optional) CSS hex color used for banner and accents
 #   cover       (optional) Relative path under site/ (e.g. covers/my-game.png) or URL
 #   controls    (optional) Short keybinding hints shown in the detail drawer
+#   aot         (optional) Fallback boolean (true/false) for Native AOT badge when releases lack CI build_mode metadata
 #   hidden      (optional) Set true to hide a game from the public site
 
 owner: johnstrand
@@ -27,6 +28,7 @@ games:
     status: playable
     alias: Project ODAM
     slug: project-odam
+    aot: false
     accent: "#38bdf8"
     description: >-
       A tactical twist on classic Asteroids: command an orbital defense-and-mining
@@ -48,6 +50,7 @@ games:
     status: playable
     alias: RootinTootinShootin3d
     slug: rootintootinshootin3d
+    aot: true
     accent: "#f97316"
     description: >-
       A retro PS1-era first-person roguelite shooter with 426x240 vertex-snapped
@@ -70,6 +73,7 @@ games:
     status: beta
     alias: RootinTootinShootin
     slug: rootintootinshootin
+    aot: true
     accent: "#eab308"
     description: >-
       A fast-paced top-down twin-stick shooter roguelite featuring procedurally
@@ -91,6 +95,7 @@ games:
   - repo: ready-steady-breach
     status: beta
     slug: ready-steady-breach
+    aot: true
     accent: "#ef4444"
     description: >-
       A 2D top-down real-time-with-pause tactical CQB squad roguelite. Command a
@@ -115,6 +120,7 @@ games:
   - repo: TheDevilAndTheDeepBlueSea
     status: experiment
     slug: the-devil-and-the-deep-blue-sea
+    aot: false
     accent: "#14b8a6"
     description: >-
       A hi-bit pixel-art Cold War diesel-electric submarine stealth and tactics
@@ -136,6 +142,7 @@ games:
   - repo: this-ship-of-mine
     status: experiment
     slug: this-ship-of-mine
+    aot: false
     accent: "#a855f7"
     description: >-
       A hard-sci-fi 2D Newtonian space roguelike with true F=ma inertia, cargo

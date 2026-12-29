@@ -350,6 +350,12 @@ html, body {
   border-color: rgba(56, 189, 248, 0.45);
 }
 
+.badge-aot {
+  color: #67e8f9;
+  background: rgba(8, 51, 68, 0.72);
+  border-color: rgba(34, 211, 238, 0.45);
+}
+
 .version-chip {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.72rem;
@@ -380,6 +386,26 @@ html, body {
 .card-meta code {
   color: var(--text-muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.aot-pill {
+  display: inline-flex;
+  align-items: center;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #67e8f9;
+  background: rgba(8, 51, 68, 0.55);
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+}
+
+.aot-pill-partial {
+  color: #fde68a;
+  background: rgba(113, 63, 18, 0.45);
+  border-color: rgba(234, 179, 8, 0.35);
 }
 
 .card-desc {

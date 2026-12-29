@@ -200,6 +200,9 @@ def build_catalog(
         display_name = alias or humanize_repo(repo_short)
         slug = str(item.get("slug", "")).strip().lower() or slugify(alias or repo_short)
 
+        cfg_aot = item.get("aot")
+        cfg_aot = cfg_aot if isinstance(cfg_aot, bool) else None
+
         game_entry: dict[str, Any] = {
             "slug": slug,
             "repo": repo_short,
@@ -211,6 +214,9 @@ def build_catalog(
             "accent": str(item.get("accent", "#60a5fa")).strip(),
             "cover": item.get("cover"),
             "controls": [str(c) for c in (item.get("controls") or [])],
+            "aot": None,
+            "build_mode": None,
+            "_cfg_aot": cfg_aot,
             "_order": order_idx,
             "latest_release": None,
             "releases": [],
@@ -262,12 +268,36 @@ def build_catalog(
         if checksums_url and not offline and mock_releases_path is None:
             checksum_map = parse_checksums(fetch_text(checksums_url, token))
 
+        raw_build_modes = meta.get("build_modes")
+        build_modes = (
+            {str(k).lower(): str(v).lower() for k, v in raw_build_modes.items()}
+            if isinstance(raw_build_modes, dict)
+            else {}
+        )
+        rel_build_mode = str(meta.get("build_mode") or "").strip().lower() or None
+        if rel_build_mode not in ("aot", "jit", "partial"):
+            rel_build_mode = None
+        if isinstance(meta.get("aot"), bool):
+            rel_aot: bool | None = meta["aot"]
+        elif rel_build_mode == "aot":
+            rel_aot = True
+        elif rel_build_mode in ("jit", "partial"):
+            rel_aot = False
+        else:
+            rel_aot = None
+
         assets_out: list[dict[str, Any]] = []
         for asset in assets_raw:
             name = str(asset.get("name") or "")
             plat_key, plat_label = classify_platform(name)
             if plat_key == "checksums":
                 continue
+            asset_mode: str | None = None
+            name_lower = name.lower()
+            for rid_key, mode_val in build_modes.items():
+                if rid_key in name_lower and mode_val in ("aot", "jit"):
+                    asset_mode = mode_val
+                    break
             assets_out.append(
                 {
                     "name": name,
@@ -277,6 +307,7 @@ def build_catalog(
                     "download_count": int(asset.get("download_count") or 0),
                     "download_url": str(asset.get("browser_download_url") or ""),
                     "sha256": checksum_map.get(name),
+                    "build_mode": asset_mode,
                 }
             )
 
@@ -290,6 +321,8 @@ def build_catalog(
                 "version": version,
                 "channel": channel,
                 "commit": meta.get("commit"),
+                "aot": rel_aot,
+                "build_mode": rel_build_mode,
                 "prerelease": bool(rel.get("prerelease")),
                 "published_at": rel.get("published_at") or rel.get("created_at"),
                 "html_url": str(rel.get("html_url") or ""),
@@ -305,6 +338,18 @@ def build_catalog(
         stable = [r for r in entry["releases"] if r.get("channel") != "nightly"]
         entry["latest_release"] = stable[0] if stable else (entry["releases"][0] if entry["releases"] else None)
 
+        cfg_aot = entry.pop("_cfg_aot", None)
+        latest = entry["latest_release"]
+        if latest is not None and latest.get("build_mode") in ("aot", "jit", "partial"):
+            entry["build_mode"] = latest["build_mode"]
+            entry["aot"] = bool(latest.get("aot"))
+        elif cfg_aot is not None:
+            entry["aot"] = cfg_aot
+            entry["build_mode"] = "aot" if cfg_aot else "jit"
+        else:
+            entry["aot"] = None
+            entry["build_mode"] = None
+
     entries.sort(key=lambda g: (STATUS_ORDER.get(g["status"], 9), g["_order"]))
     for entry in entries:
         entry.pop("_order", None)
@@ -315,6 +360,7 @@ def build_catalog(
         "beta": sum(1 for g in entries if g["status"] == "beta"),
         "experiment": sum(1 for g in entries if g["status"] == "experiment"),
         "published": sum(1 for g in entries if g["latest_release"] is not None),
+        "aot": sum(1 for g in entries if g.get("aot") is True),
     }
 
     return {
