@@ -6,9 +6,11 @@
     filter: "all",
     query: "",
     os: detectOS(),
+    lastFocusedEl: null,
   };
 
   const els = {
+    catalogHead: document.getElementById("catalog-head"),
     grid: document.getElementById("games-grid"),
     search: document.getElementById("search-input"),
     osNote: document.getElementById("os-note"),
@@ -168,63 +170,71 @@
 
   function renderGrid() {
     const games = filteredGames();
+    els.catalogHead.hidden = games.length === 0;
+
     if (!games.length) {
       els.grid.innerHTML = `<div class="empty-state">No games match the current filter.</div>`;
       return;
     }
 
-    els.grid.innerHTML = games.map((g) => {
-      const accent = g.accent || "#38bdf8";
+    els.grid.innerHTML = games.map((g, idx) => {
+      const indexNum = String(idx + 1).padStart(2, "0");
+      const accent = g.accent || "#161614";
       const latest = g.latest_release;
       const primary = latest ? pickPrimaryAsset(latest.assets) : null;
       const otherAssets = latest ? latest.assets.filter((a) => a !== primary) : [];
       const versionText = latest ? (latest.channel === "nightly" ? "nightly" : latest.version) : "No build yet";
       const dateText = latest ? formatDate(latest.published_at) : "";
-      const aotBadge = buildModeBadge(g.build_mode, false);
+      const aotLabel = g.build_mode === "aot" ? "Native AOT" : (g.build_mode === "partial" ? "Partial AOT" : "");
       const coverHtml = g.cover
-        ? `<img class="cover-img" src="${escapeHtml(g.cover)}" alt="${escapeHtml(g.display_name)} cover" loading="lazy" />`
+        ? `<button class="entry-cover-btn" type="button" data-open-slug="${escapeHtml(g.slug)}" aria-label="View ${escapeHtml(g.display_name)} details"><img class="entry-cover" src="${escapeHtml(g.cover)}" alt="${escapeHtml(g.display_name)} cover" loading="lazy" /></button>`
         : "";
       const tagsHtml = (g.tags || []).slice(0, 4).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("");
 
-      const downloadSection = primary
+      const specParts = [
+        `<span class="entry-spec-item">${escapeHtml(versionText)}</span>`,
+        aotLabel ? `<span class="entry-spec-item">${escapeHtml(aotLabel)}</span>` : "",
+        dateText ? `<span class="entry-spec-item">${escapeHtml(dateText)}</span>` : "",
+      ].filter(Boolean).join("");
+
+      const actionSection = primary
         ? `
-          <div class="download-row">
-            <a class="btn-primary" href="${escapeHtml(primary.download_url)}" rel="noopener">
-              ↓ ${escapeHtml(osLabel(primary.platform))} (${escapeHtml(formatBytes(primary.size))})
-            </a>
+          <a class="btn-primary" href="${escapeHtml(primary.download_url)}" rel="noopener">
+            <span class="btn-primary-label">↓ ${escapeHtml(osLabel(primary.platform))}</span>
+            <span class="btn-primary-size">${escapeHtml(formatBytes(primary.size))}</span>
+          </a>
+          <div class="action-links">
             <button class="btn-secondary" type="button" data-open-slug="${escapeHtml(g.slug)}">Details</button>
-          </div>
-          <div class="platform-pills">
             ${otherAssets.map((a) => `<a class="plat-pill" href="${escapeHtml(a.download_url)}" rel="noopener">${escapeHtml(osLabel(a.platform))}</a>`).join("")}
             ${latest.checksums_url ? `<a class="plat-pill" href="${escapeHtml(latest.checksums_url)}" rel="noopener">SHA256</a>` : ""}
-            ${g.releases.length > 1 ? `<button class="plat-pill" type="button" data-open-slug="${escapeHtml(g.slug)}" style="cursor:pointer;">${g.releases.length} versions</button>` : ""}
+            ${g.releases.length > 1 ? `<button class="plat-pill" type="button" data-open-slug="${escapeHtml(g.slug)}">${g.releases.length} versions</button>` : ""}
           </div>
         `
         : `
-          <div class="download-row">
-            <div class="awaiting-box" style="flex:1;">Awaiting first published build</div>
+          <div class="awaiting-box">Awaiting first published build</div>
+          <div class="action-links">
             <button class="btn-secondary" type="button" data-open-slug="${escapeHtml(g.slug)}">Details</button>
           </div>
         `;
 
       return `
-        <article class="card" style="--card-accent:${escapeHtml(accent)};" id="card-${escapeHtml(g.slug)}">
-          <div class="card-banner" data-open-slug="${escapeHtml(g.slug)}">
-            <div class="banner-accent-line"></div>
-            ${coverHtml}
-            <div class="banner-top">
+        <article class="catalog-row" style="--game-accent:${escapeHtml(accent)};" id="card-${escapeHtml(g.slug)}">
+          <div class="entry-identity">
+            <div class="entry-index-row">
+              <span class="entry-index">${indexNum}</span>
+              <span class="entry-swatch" aria-hidden="true"></span>
               ${statusBadge(g.status)}
-              <span class="version-chip">${escapeHtml(versionText)}</span>
             </div>
-            <div class="banner-title-ghost">${escapeHtml(g.display_name)}</div>
+            <button class="entry-title-btn" type="button" data-open-slug="${escapeHtml(g.slug)}">${escapeHtml(g.display_name)}</button>
+            ${coverHtml}
+            <div class="entry-spec">${specParts}</div>
           </div>
-          <div class="card-body">
-            ${(aotBadge || dateText) ? `<div class="card-meta">${aotBadge}${dateText ? `<span>Updated ${escapeHtml(dateText)}</span>` : ""}</div>` : ""}
-            <p class="card-desc">${escapeHtml(g.description || "No description provided.")}</p>
+          <div class="entry-summary">
+            <p class="entry-desc">${escapeHtml(g.description || "No description provided.")}</p>
             ${tagsHtml ? `<div class="tag-row">${tagsHtml}</div>` : ""}
-            <div class="card-footer">
-              ${downloadSection}
-            </div>
+          </div>
+          <div class="entry-actions">
+            ${actionSection}
           </div>
         </article>
       `;
@@ -235,15 +245,31 @@
     });
   }
 
+  function renderControlItem(entry) {
+    const raw = String(entry ?? "");
+    const sepIdx = raw.indexOf(" — ");
+    if (sepIdx === -1) {
+      return `<li class="control-row-plain">${escapeHtml(raw)}</li>`;
+    }
+    const keys = raw.slice(0, sepIdx).trim();
+    const action = raw.slice(sepIdx + 3).trim();
+    return `<li><kbd class="keycap">${escapeHtml(keys)}</kbd><span class="control-action">${escapeHtml(action)}</span></li>`;
+  }
+
   function openModal(slug) {
     const game = (state.catalog?.games || []).find((g) => g.slug === slug);
     if (!game) return;
+
+    if (els.backdrop.hidden) {
+      state.lastFocusedEl = document.activeElement;
+    }
 
     if (window.location.hash !== `#${slug}`) {
       history.replaceState(null, "", `#${slug}`);
     }
 
-    els.modalAccent.style.background = game.accent || "#38bdf8";
+    const accent = game.accent || "#161614";
+    els.modalAccent.style.background = `color-mix(in srgb, ${accent} 85%, #161614)`;
     const badges = [statusBadge(game.status)];
     const modalAot = buildModeBadge(game.build_mode, true);
     if (modalAot) badges.push(modalAot);
@@ -259,7 +285,7 @@
         <section class="modal-section">
           <h3>Controls</h3>
           <ul class="controls-list">
-            ${game.controls.map((c) => `<li>${escapeHtml(c)}</li>`).join("")}
+            ${game.controls.map(renderControlItem).join("")}
           </ul>
         </section>
       `
@@ -289,7 +315,7 @@
                 <span class="release-date">${escapeHtml(formatDate(rel.published_at))}</span>
               </div>
               <div class="release-assets">${assetsHtml}</div>
-              ${rel.checksums_url ? `<div style="margin-bottom:0.45rem;"><a class="plat-pill" href="${escapeHtml(rel.checksums_url)}" rel="noopener">SHA256SUMS.txt</a> <a class="plat-pill" href="${escapeHtml(rel.html_url)}" target="_blank" rel="noopener noreferrer">Release on GitHub</a></div>` : ""}
+              ${rel.checksums_url ? `<div class="release-meta-links"><a class="plat-pill" href="${escapeHtml(rel.checksums_url)}" rel="noopener">SHA256SUMS.txt</a><a class="plat-pill" href="${escapeHtml(rel.html_url)}" target="_blank" rel="noopener noreferrer">Release on GitHub</a></div>` : ""}
               ${rel.body ? `<div class="release-notes">${renderSimpleMarkdown(rel.body)}</div>` : ""}
             </div>
           `;
@@ -300,7 +326,7 @@
       <section class="modal-section">
         <h3>Overview</h3>
         <p class="modal-desc">${escapeHtml(game.description || "No description provided.")}</p>
-        ${(game.tags || []).length ? `<div class="tag-row" style="margin-top:0.65rem;">${game.tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
+        ${(game.tags || []).length ? `<div class="tag-row" style="margin-top:0.75rem;">${game.tags.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>` : ""}
       </section>
       ${controlsHtml}
       <section class="modal-section">
@@ -340,6 +366,7 @@
 
     els.backdrop.hidden = false;
     document.body.style.overflow = "hidden";
+    els.modalClose.focus();
   }
 
   function closeModal() {
@@ -348,6 +375,16 @@
     if (window.location.hash) {
       history.replaceState(null, "", window.location.pathname + window.location.search);
     }
+    if (state.lastFocusedEl && typeof state.lastFocusedEl.focus === "function") {
+      state.lastFocusedEl.focus();
+      state.lastFocusedEl = null;
+    }
+  }
+
+  function isEditableTarget(el) {
+    if (!el) return false;
+    const tag = el.tagName ? el.tagName.toLowerCase() : "";
+    return tag === "input" || tag === "textarea" || tag === "select" || el.isContentEditable;
   }
 
   function bindEvents() {
@@ -369,12 +406,38 @@
       renderGrid();
     });
 
+    els.search.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        if (els.search.value) {
+          els.search.value = "";
+          state.query = "";
+          renderGrid();
+        }
+        els.search.blur();
+      }
+    });
+
     els.modalClose.addEventListener("click", closeModal);
     els.backdrop.addEventListener("click", (e) => {
       if (e.target === els.backdrop) closeModal();
     });
+
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && !els.backdrop.hidden) closeModal();
+      if (e.key === "Escape" && !els.backdrop.hidden) {
+        closeModal();
+        return;
+      }
+      if (
+        e.key === "/" &&
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.altKey &&
+        els.backdrop.hidden &&
+        !isEditableTarget(document.activeElement)
+      ) {
+        e.preventDefault();
+        els.search.focus();
+      }
     });
 
     els.copyLinkBtn.addEventListener("click", async () => {
@@ -395,7 +458,7 @@
 
   async function init() {
     bindEvents();
-    els.osNote.textContent = `Detected OS: ${osLabel(state.os)} — primary download buttons target your platform.`;
+    els.osNote.textContent = `Platform: ${osLabel(state.os)} · Primary downloads matched`;
     els.osNote.hidden = false;
 
     try {
@@ -418,6 +481,7 @@
       const initialSlug = window.location.hash.replace(/^#/, "");
       if (initialSlug) openModal(initialSlug);
     } catch (err) {
+      els.catalogHead.hidden = true;
       els.grid.innerHTML = `<div class="empty-state">Failed to load <code>catalog.json</code> (${escapeHtml(err.message)}).</div>`;
     }
   }

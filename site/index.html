@@ -5,69 +5,78 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>GamesHub — Playable Builds &amp; Experiments</title>
   <meta name="description" content="Download self-contained Windows, Linux, and macOS builds of playable games, betas, and experiments." />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23131924'/><path d='M9 13h4v-3h6v3h4a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-2l-2-2h-6l-2 2H9a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3z' fill='%2338bdf8'/></svg>" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='3' fill='%23161614'/><rect x='7' y='7' width='8' height='8' fill='%23fafaf8'/><rect x='17' y='7' width='8' height='8' fill='%23fafaf8' fill-opacity='0.4'/><rect x='7' y='17' width='8' height='8' fill='%23fafaf8' fill-opacity='0.4'/><rect x='17' y='17' width='8' height='8' fill='%23fafaf8'/></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="bg-glow" aria-hidden="true"></div>
-
   <header class="site-header">
     <div class="container header-inner">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="6" width="20" height="12" rx="4" />
-            <path d="M6 12h4M8 10v4" />
-            <circle cx="15" cy="11" r="1" fill="currentColor" />
-            <circle cx="17.5" cy="13" r="1" fill="currentColor" />
-          </svg>
-        </div>
-        <div>
-          <h1>GamesHub</h1>
-          <p class="subtitle">Standalone builds — Windows, Linux &amp; macOS</p>
-        </div>
+        <svg class="brand-mark" viewBox="0 0 18 18" aria-hidden="true">
+          <rect x="0" y="0" width="8" height="8" fill="currentColor" />
+          <rect x="10" y="0" width="8" height="8" fill="currentColor" fill-opacity="0.28" />
+          <rect x="0" y="10" width="8" height="8" fill="currentColor" fill-opacity="0.28" />
+          <rect x="10" y="10" width="8" height="8" fill="currentColor" />
+        </svg>
+        <span class="brand-name">GamesHub</span>
       </div>
 
-      <div class="header-links">
-        <a id="repo-link" href="https://github.com/johnstrand/GamesHub" target="_blank" rel="noopener noreferrer" class="ghost-link">
-          GitHub
+      <nav class="header-links" aria-label="Repository links">
+        <a id="repo-link" href="https://github.com/johnstrand/GamesHub" target="_blank" rel="noopener noreferrer" class="nav-link">
+          GitHub <span aria-hidden="true">↗</span>
         </a>
-        <a id="releases-link" href="https://github.com/johnstrand/GamesHub/releases" target="_blank" rel="noopener noreferrer" class="ghost-link">
-          All Releases
+        <a id="releases-link" href="https://github.com/johnstrand/GamesHub/releases" target="_blank" rel="noopener noreferrer" class="nav-link">
+          All Releases <span aria-hidden="true">↗</span>
         </a>
-      </div>
+      </nav>
     </div>
   </header>
 
   <main class="container">
+    <section class="page-intro">
+      <div class="intro-copy">
+        <h1>Playable Builds &amp; Experiments</h1>
+        <p class="subtitle">Self-contained executables for Windows, Linux, and macOS — no .NET runtime required.</p>
+      </div>
+      <div class="os-note" id="os-note" hidden></div>
+    </section>
+
     <section class="toolbar" aria-label="Filter games">
       <div class="tabs" role="tablist" aria-label="Game status filter">
         <button class="tab active" role="tab" aria-selected="true" data-filter="all">
           All <span class="tab-count" id="count-all">0</span>
         </button>
         <button class="tab" role="tab" aria-selected="false" data-filter="playable">
-          <span class="dot dot-playable"></span>Playable <span class="tab-count" id="count-playable">0</span>
+          <span class="dot dot-playable" aria-hidden="true"></span>Playable <span class="tab-count" id="count-playable">0</span>
         </button>
         <button class="tab" role="tab" aria-selected="false" data-filter="beta">
-          <span class="dot dot-beta"></span>Beta <span class="tab-count" id="count-beta">0</span>
+          <span class="dot dot-beta" aria-hidden="true"></span>Beta <span class="tab-count" id="count-beta">0</span>
         </button>
         <button class="tab" role="tab" aria-selected="false" data-filter="experiment">
-          <span class="dot dot-experiment"></span>Experiment <span class="tab-count" id="count-experiment">0</span>
+          <span class="dot dot-experiment" aria-hidden="true"></span>Experiment <span class="tab-count" id="count-experiment">0</span>
         </button>
       </div>
 
       <div class="search-wrap">
-        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
           <path d="m20 20-3.5-3.5" />
         </svg>
-        <input id="search-input" type="search" placeholder="Search titles, tags..." autocomplete="off" aria-label="Search games" />
+        <input id="search-input" type="search" placeholder="Filter titles, tags..." autocomplete="off" aria-label="Search games" />
+        <kbd class="search-kbd" aria-hidden="true">/</kbd>
       </div>
     </section>
 
-    <div class="os-note" id="os-note" hidden></div>
+    <div class="catalog-head" id="catalog-head" aria-hidden="true" hidden>
+      <span>Index / Title</span>
+      <span>Overview</span>
+      <span>Build &amp; Download</span>
+    </div>
 
-    <section id="games-grid" class="games-grid" aria-live="polite">
+    <section id="games-grid" class="catalog-list" aria-live="polite">
       <div class="empty-state">Loading catalog…</div>
     </section>
   </main>
@@ -79,19 +88,19 @@
     </div>
   </footer>
 
-  <!-- Game Detail Modal / Drawer -->
+  <!-- Game Detail Drawer -->
   <div id="detail-backdrop" class="modal-backdrop" hidden>
-    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1">
       <div class="modal-accent" id="modal-accent"></div>
       <div class="modal-header">
-        <div>
+        <div class="modal-heading">
           <div class="modal-badges" id="modal-badges"></div>
           <h2 id="modal-title"></h2>
           <p class="modal-repo" id="modal-repo"></p>
         </div>
         <div class="modal-actions">
           <button id="copy-link-btn" class="icon-btn" type="button" title="Copy shareable link">Copy Link</button>
-          <button id="modal-close-btn" class="icon-btn close-btn" type="button" aria-label="Close">✕</button>
+          <button id="modal-close-btn" class="icon-btn close-btn" type="button" aria-label="Close">Close</button>
         </div>
       </div>
 
