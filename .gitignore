@@ -2,5 +2,6 @@ dist/
 __pycache__/
 *.pyc
 *.pem
+.gameshub-app-id
 .DS_Store
 Thumbs.db

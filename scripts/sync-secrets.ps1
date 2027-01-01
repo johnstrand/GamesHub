@@ -3,19 +3,24 @@
     Syncs GAMESHUB_APP_ID and GAMESHUB_APP_PRIVATE_KEY secrets to all private repos listed in games.yml.
 
 .EXAMPLE
+    .\scripts\sync-secrets.ps1 -PrivateKeyPath "C:\Users\me\Downloads\gameshub-publisher.pem"
+    Reads AppId from the gitignored .gameshub-app-id file at the repo root when present.
+
+.EXAMPLE
     .\scripts\sync-secrets.ps1 -AppId "1234567" -PrivateKeyPath "C:\Users\me\Downloads\gameshub-publisher.pem"
 
 .EXAMPLE
-    .\scripts\sync-secrets.ps1 -AppId "1234567" -PrivateKeyPath "C:\keys\app.pem" -Repos @('Astroon','shooter')
+    .\scripts\sync-secrets.ps1 -PrivateKeyPath "C:\keys\app.pem" -Repos @('Astroon','shooter')
 #>
 
 [CmdletBinding(SupportsShouldProcess)]
 param(
-    [Parameter(Mandatory = $true)]
-    [string]$AppId,
+    [string]$AppId = '',
 
     [Parameter(Mandatory = $true)]
     [string]$PrivateKeyPath,
+
+    [string]$AppIdPath = '',
 
     [string]$ConfigPath = '',
 
@@ -24,8 +29,23 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+$repoRoot = Split-Path -Parent $PSScriptRoot
+
 if ([string]::IsNullOrWhiteSpace($ConfigPath)) {
-    $ConfigPath = Join-Path (Split-Path -Parent $PSScriptRoot) 'games.yml'
+    $ConfigPath = Join-Path $repoRoot 'games.yml'
+}
+
+if ([string]::IsNullOrWhiteSpace($AppIdPath)) {
+    $AppIdPath = Join-Path $repoRoot '.gameshub-app-id'
+}
+
+if ([string]::IsNullOrWhiteSpace($AppId)) {
+    if (Test-Path $AppIdPath) {
+        $AppId = (Get-Content -Path $AppIdPath -Raw).Trim()
+    }
+    if ([string]::IsNullOrWhiteSpace($AppId)) {
+        throw "AppId was not supplied and could not be read from '$AppIdPath'. Pass -AppId <id> or store the numeric App ID in $AppIdPath."
+    }
 }
 
 if (-not (Test-Path $ConfigPath)) {
