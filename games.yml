@@ -117,6 +117,30 @@ games:
       - "G — Aim & throw grenade · P — Cycle posture"
       - "WASD / Mouse Wheel — Pan & zoom camera · Tab — Toggle minimap"
 
+  - repo: asteroids-3d
+    status: beta
+    alias: Asteroids 3D
+    slug: asteroids-3d
+    aot: true
+    accent: "#22c55e"
+    description: >-
+      A 6DoF first-person arcade roguelite cockpit shooter set inside a wrap-around
+      3D toroidal volume. Pilot from a diegetic 3D fighter cockpit with a
+      holographic radar globe, fracture 4 asteroid material types, upgrade weapons
+      and thrusters in drydock, and battle UFO hunters and multi-stage bosses.
+    tags:
+      - 6DoF
+      - Cockpit Shooter
+      - Roguelite
+      - 3D
+    controls:
+      - "Mouse / Stick — Pitch & yaw · Q / E — Roll"
+      - "WASD / Space / Ctrl — 6DoF strafe & thrust"
+      - "Tab / CapsLock — Toggle Flight-Assist (damped vs Newtonian drift)"
+      - "Left Click — Fire primary · 1–4 / Wheel — Switch weapon"
+      - "Right Click — Homing micro-missiles"
+      - "Left Shift — Afterburner dash · H / V — Hyperspace shunt"
+
   - repo: TheDevilAndTheDeepBlueSea
     status: experiment
     slug: the-devil-and-the-deep-blue-sea
